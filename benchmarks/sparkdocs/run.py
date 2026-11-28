@@ -20,7 +20,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import cast
 
-from benchmarks.sparkdocs.fixtures import CORPUS, Evidence, Question
+from benchmarks.sparkdocs.fixtures import CORPUS, EXPANDED_CORPUS, Evidence, Question
 from scripts.openai_probe import read_key
 from sparkdocs.chunking import build_chunks
 from sparkdocs.errors import QuestionError
@@ -213,6 +213,8 @@ def summarize(rows: list[dict], modes: tuple[str, ...]) -> dict:
     for mode in modes:
         traces = [row["retrieval"][mode] for row in rows]
         scored = [item for item in traces if item["all_required_in_evidence"] is not None]
+        unanswerable = [item for item in traces if item["all_required_in_evidence"] is None]
+        passed = sum(item["all_required_in_evidence"] for item in scored)
         first_reciprocals = []
         for item in scored:
             ranks = [rank for rank in item["evidence_ranks"] if rank is not None]
@@ -220,8 +222,11 @@ def summarize(rows: list[dict], modes: tuple[str, ...]) -> dict:
         retrieval[mode] = {
             "questions": len(traces),
             "answerable_questions": len(scored),
-            "all_required_in_evidence_count": sum(
-                item["all_required_in_evidence"] for item in scored
+            "all_required_in_evidence_count": passed,
+            "evidence_pass_rate": passed / len(scored) if scored else None,
+            "unanswerable_questions": len(unanswerable),
+            "unanswerable_empty_retrieval_count": sum(
+                not item["evidence_locators"] for item in unanswerable
             ),
             "mean_reciprocal_rank_at_6": statistics.mean(first_reciprocals) if scored else None,
             "median_retrieval_ms": statistics.median(item["milliseconds"] for item in traces)
@@ -269,7 +274,10 @@ def run(
     documents = []
     oracle_inputs = []
     calls = 0
-    for fixture in CORPUS:
+    corpus = EXPANDED_CORPUS if args.expanded else CORPUS
+    if args.new_unanswerable:
+        corpus = EXPANDED_CORPUS[len(CORPUS) :]
+    for fixture in corpus:
         if args.split != "all" and fixture.split != args.split:
             continue
         content = fixture.render()
@@ -299,6 +307,8 @@ def run(
             }
         )
         for question in fixture.questions:
+            if args.new_unanswerable and question.expected_answer is not None:
+                continue
             for label in question.evidence:
                 if rank_of(document.sections, label) is None:
                     raise ValueError(
@@ -370,6 +380,8 @@ def run(
         "python": platform.python_version(),
         "source_commit": args.source_commit,
         "split": args.split,
+        "corpus": "expanded" if args.expanded else "original",
+        "cohort": "new_unanswerable" if args.new_unanswerable else "all_questions",
         "generation_model": MODEL if provider is not None else None,
         "generation_evidence_mode": source_mode if provider is not None else None,
         "prompt_template_version": PROMPT_TEMPLATE_VERSION if provider is not None else None,
@@ -391,6 +403,10 @@ def run(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", choices=("all", "development", "holdout"), default="all")
+    parser.add_argument("--expanded", action="store_true", help="Include 42 new holdout questions.")
+    parser.add_argument(
+        "--new-unanswerable", action="store_true", help="Evaluate only the 12 new unanswered cases."
+    )
     parser.add_argument("--local-models", action="store_true")
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--env-file", type=Path, help="Read only OPENAI_API_KEY for a live run.")
@@ -412,6 +428,8 @@ def main() -> int:
     parser.add_argument("--source-commit", help="Full Git commit for this run's SparkDocs source.")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
+    if args.new_unanswerable and (not args.expanded or args.split == "development"):
+        parser.error("--new-unanswerable requires --expanded and a split that includes holdout")
     if args.max_calls < 1:
         parser.error("--max-calls must be positive")
     if args.oracle and not args.live:
@@ -420,7 +438,12 @@ def main() -> int:
         parser.error("--env-file requires --live")
     if args.review_answers and not args.live:
         parser.error("--review-answers requires --live")
-    if args.report and args.report.resolve() == REVIEW_FILE.resolve():
+    review_file = (
+        REVIEW_FILE.with_name("expanded-abstention-review.json")
+        if args.new_unanswerable
+        else REVIEW_FILE
+    )
+    if args.report and args.report.resolve() == review_file.resolve():
         parser.error("--report must use a different path from the local answer review file")
     if args.source_commit and not re.fullmatch("[0-9a-fA-F]{40}", args.source_commit):
         parser.error("--source-commit must be a full 40-character Git commit")
@@ -441,8 +464,8 @@ def main() -> int:
         report_file.parent.mkdir(parents=True, exist_ok=True)
         report_file.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     if review_answers is not None:
-        REVIEW_FILE.parent.mkdir(parents=True, exist_ok=True)
-        REVIEW_FILE.write_text(json.dumps(review_answers, indent=2) + "\n", encoding="utf-8")
+        review_file.parent.mkdir(parents=True, exist_ok=True)
+        review_file.write_text(json.dumps(review_answers, indent=2) + "\n", encoding="utf-8")
     print(
         json.dumps(
             {"provider_calls": report["provider_calls"], "summary": report["summary"]}, indent=2

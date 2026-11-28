@@ -100,6 +100,15 @@ def _fixture(
     return Fixture(fixture_id, split, document_format, passages, questions)
 
 
+def _holdout(
+    fixture_id: str,
+    document_format: DocumentFormat,
+    passages: tuple[str, ...],
+    labels: tuple[tuple[str, str, str | None, tuple[int, ...], tuple[str, ...]], ...],
+) -> Fixture:
+    return _fixture(fixture_id, "holdout", document_format, passages, labels)
+
+
 CORPUS = (
     _fixture(
         "cedar-access-policy",
@@ -484,6 +493,344 @@ CORPUS = (
                 (),
                 (),
             ),
+        ),
+    ),
+)
+
+# Additional documents were labeled before running the expanded comparison.
+EXPANDED_CORPUS = (
+    *CORPUS,
+    _holdout(
+        "alder-water-sampling",
+        "pdf",
+        (
+            "Alder sampling manual. Field staff collect drinking-water samples from public taps.",
+            "Flush an indoor tap for two minutes before filling a routine sample bottle.",
+            "Flush an outdoor standpipe for five minutes. Remove any hose before collecting.",
+            "For a damaged tamper seal, use incident code ALD-72 and quarantine the bottle.",
+            "Place routine bottles in a cooler between 2 and 8 degrees Celsius.",
+            "Deliver the cooler to the North Lab by 16:30 on the collection date.",
+            "Training requests go to the field supervisor. Travel reimbursement is handled "
+            "separately.",
+        ),
+        (
+            (
+                "exact_identifier",
+                "When should I log ALD-72?",
+                "A damaged tamper seal.",
+                (4,),
+                ("damaged", "seal"),
+            ),
+            (
+                "lookalike",
+                "How long should I let an outside standpipe run before sampling?",
+                "Five minutes.",
+                (3,),
+                ("five minutes",),
+            ),
+            (
+                "paraphrase",
+                "What temperature should the chilled transport box stay at?",
+                "2 to 8 degrees Celsius.",
+                (5,),
+                ("2", "8"),
+            ),
+            (
+                "multi_passage",
+                "How should bottles be kept in transit and when and where are they due?",
+                "2 to 8 degrees Celsius; North Lab by 16:30 that day.",
+                (5, 6),
+                ("north lab", "16:30"),
+            ),
+            (
+                "direct",
+                "Who handles requests for training?",
+                "The field supervisor.",
+                (7,),
+                ("field supervisor",),
+            ),
+            (
+                "missing_answer",
+                "How much is the mileage reimbursement for the field trip?",
+                None,
+                (),
+                (),
+            ),
+            ("missing_answer", "What is the North Lab phone number?", None, (), ()),
+        ),
+    ),
+    _holdout(
+        "birch-workshop-reservations",
+        "docx",
+        (
+            "Birch workshop booking policy. The reservations desk manages rooms and shared "
+            "equipment.",
+            "Members can reserve the small studio for up to 90 minutes per booking.",
+            "The large studio can be booked for up to 150 minutes per booking.",
+            "For a booking with a faulty projector, use incident code BIR-84 and notify the desk.",
+            "Unlock the equipment cabinet using a temporary access card collected from reception.",
+            "Return temporary cards to the blue tray before reception closes at 19:00.",
+            "Visitor access is arranged through a host. Refunds are reviewed by the "
+            "reservations desk.",
+        ),
+        (
+            (
+                "exact_identifier",
+                "What issue does BIR-84 identify?",
+                "A faulty projector in a booking.",
+                (4,),
+                ("projector",),
+            ),
+            ("lookalike", "How long can I book the bigger studio?", "150 minutes.", (3,), ("150",)),
+            (
+                "paraphrase",
+                "Where do I pick up the pass that opens the gear cupboard?",
+                "Reception.",
+                (5,),
+                ("reception",),
+            ),
+            (
+                "multi_passage",
+                "Where do I get the temporary card, and where and when do I return it?",
+                "Reception; blue tray before 19:00.",
+                (5, 6),
+                ("reception", "blue tray", "19:00"),
+            ),
+            (
+                "direct",
+                "Who reviews refund requests?",
+                "The reservations desk.",
+                (7,),
+                ("reservations desk",),
+            ),
+            (
+                "missing_answer",
+                "What is the deposit amount for booking the large studio?",
+                None,
+                (),
+                (),
+            ),
+            ("missing_answer", "How many business days does a refund take?", None, (), ()),
+        ),
+    ),
+    _holdout(
+        "coral-shipment-triage",
+        "pptx",
+        (
+            "Coral warehouse triage. The guide covers handling parcel exceptions at intake.",
+            "Hold domestic parcels with an unreadable barcode for four hours in cage A.",
+            "Hold international parcels with an unreadable barcode for twelve hours in cage C.",
+            "Apply tag CRL-31 when a carton arrives wet. Do not place it on a conveyor.",
+            "Take two photos of damage before opening a parcel.",
+            "Send the damage photos and parcel ID to the claims desk by 15:00.",
+            "Supervisors approve disposal. Customs charges are handled by the brokerage team.",
+        ),
+        (
+            (
+                "exact_identifier",
+                "When should CRL-31 be applied?",
+                "When a carton arrives wet.",
+                (4,),
+                ("wet",),
+            ),
+            (
+                "lookalike",
+                "How long is an overseas parcel with an unreadable barcode held and where?",
+                "Twelve hours in cage C.",
+                (3,),
+                ("twelve", "cage c"),
+            ),
+            (
+                "paraphrase",
+                "How many pictures should be taken before unpacking a damaged shipment?",
+                "Two photos.",
+                (5,),
+                ("two",),
+            ),
+            (
+                "multi_passage",
+                "How many photos are required, and who gets them by what time?",
+                "Two photos; claims desk by 15:00.",
+                (5, 6),
+                ("two", "claims desk", "15:00"),
+            ),
+            ("direct", "Who approves parcel disposal?", "Supervisors.", (7,), ("supervisors",)),
+            ("missing_answer", "What is the customs surcharge for a wet carton?", None, (), ()),
+            (
+                "missing_answer",
+                "What insurance reimbursement applies to a domestic parcel?",
+                None,
+                (),
+                (),
+            ),
+        ),
+    ),
+    _holdout(
+        "dune-library-loans",
+        "pdf",
+        (
+            "Dune Library lending guide. The front desk manages books and study equipment.",
+            "Printed books may be borrowed for 21 calendar days and returned at the outdoor chute.",
+            "Loan tablets may be borrowed for 3 calendar days. Return them to a staffed desk.",
+            "Use form DUN-62 for damaged charging leads and put the lead in a separate pouch.",
+            "For a missing tablet charger, provide the tablet serial number and patron "
+            "card number.",
+            "Send missing-accessory reports to circulation services before the end of the "
+            "next workday.",
+            "The branch manager reviews account appeals. Replacement fees are scheduled "
+            "separately.",
+        ),
+        (
+            (
+                "exact_identifier",
+                "Which incident uses DUN-62?",
+                "A damaged charging lead.",
+                (4,),
+                ("damaged", "charging"),
+            ),
+            (
+                "lookalike",
+                "When is a borrowed tablet due and where does it go?",
+                "After 3 calendar days, to a staffed desk.",
+                (3,),
+                ("3", "staffed desk"),
+            ),
+            (
+                "paraphrase",
+                "What identifiers do I need when the tablet power adapter has gone missing?",
+                "Tablet serial number and patron card number.",
+                (5,),
+                ("serial number", "card number"),
+            ),
+            (
+                "multi_passage",
+                "What details must a missing charger report include, and where and when do I "
+                "send it?",
+                "Serial and card numbers; circulation services by end of next workday.",
+                (5, 6),
+                ("circulation services", "next workday"),
+            ),
+            (
+                "direct",
+                "Who reviews account appeals?",
+                "The branch manager.",
+                (7,),
+                ("branch manager",),
+            ),
+            (
+                "missing_answer",
+                "What fee applies if a tablet charger is never returned?",
+                None,
+                (),
+                (),
+            ),
+            ("missing_answer", "How many printed books may a patron borrow at once?", None, (), ()),
+        ),
+    ),
+    _holdout(
+        "elm-event-operations",
+        "docx",
+        (
+            "Elm event operations. This note covers venue access for event staff and presenters.",
+            "Speakers may pick up access passes from 08:15 at the east lobby.",
+            "Contractors may pick up access passes from 07:30 at the loading entrance.",
+            "Use incident code ELM-21 when a stage microphone loses signal during rehearsal.",
+            "Spare radios are kept in the operations cupboard, on shelf B.",
+            "Return signed-out radios to the duty coordinator within 30 minutes of closing.",
+            "Direct catering questions to the event producer. Staff meals are arranged separately.",
+        ),
+        (
+            (
+                "exact_identifier",
+                "When do I use ELM-21?",
+                "Microphone signal loss during rehearsal.",
+                (4,),
+                ("microphone", "rehearsal"),
+            ),
+            (
+                "lookalike",
+                "Where and when can a contractor collect a pass?",
+                "Loading entrance from 07:30.",
+                (3,),
+                ("loading entrance", "07:30"),
+            ),
+            (
+                "paraphrase",
+                "Where do I get a backup walkie-talkie?",
+                "Operations cupboard, shelf B.",
+                (5,),
+                ("shelf b",),
+            ),
+            (
+                "multi_passage",
+                "Where are spare radios stored, and who gets them back by when?",
+                "Shelf B; duty coordinator within 30 minutes of closing.",
+                (5, 6),
+                ("shelf b", "duty coordinator", "30 minutes"),
+            ),
+            (
+                "direct",
+                "Who answers catering questions?",
+                "The event producer.",
+                (7,),
+                ("event producer",),
+            ),
+            ("missing_answer", "What is the meal allowance for contractors?", None, (), ()),
+            ("missing_answer", "What is the duty coordinator's phone number?", None, (), ()),
+        ),
+    ),
+    _holdout(
+        "fern-device-returns",
+        "pptx",
+        (
+            "Fern returns handbook. This edition covers loaned cameras and audio recorders.",
+            "Return a camera within 14 days of the loan ending. Include the lens cap.",
+            "Return an audio recorder within 7 days of the loan ending. Include the battery cover.",
+            "Apply label FRN-08 if a recorder's memory card is missing.",
+            "Place any device damaged by water in a red quarantine tub.",
+            "Notify the equipment custodian by 11:00 on the next business day of any "
+            "quarantine entry.",
+            "Borrowers can request extensions through the service portal. The team reviews "
+            "each request.",
+        ),
+        (
+            (
+                "exact_identifier",
+                "What does FRN-08 identify?",
+                "A recorder with a missing memory card.",
+                (4,),
+                ("memory card",),
+            ),
+            (
+                "lookalike",
+                "What is the return deadline and required accessory for a voice recorder?",
+                "7 days after the loan ends; battery cover.",
+                (3,),
+                ("7 days", "battery cover"),
+            ),
+            (
+                "paraphrase",
+                "Where do devices go if they've gotten wet?",
+                "A red quarantine tub.",
+                (5,),
+                ("red quarantine tub",),
+            ),
+            (
+                "multi_passage",
+                "Where does a water-damaged device go, and who must be told by when?",
+                "Red quarantine tub; equipment custodian by 11:00 next business day.",
+                (5, 6),
+                ("red quarantine tub", "custodian", "11:00"),
+            ),
+            (
+                "direct",
+                "How do borrowers request extensions?",
+                "Through the service portal.",
+                (7,),
+                ("service portal",),
+            ),
+            ("missing_answer", "What is the maximum loan extension duration?", None, (), ()),
+            ("missing_answer", "How much does a replacement lens cap cost?", None, (), ()),
         ),
     ),
 )

@@ -54,6 +54,41 @@ earlier question as context. The passages specify seven days outdoors and 30 day
 check confirms the expected evidence was retrieved on both turns. It does not establish a ranking
 improvement from context or measure live multi-turn answer quality.
 
+## Expanded retrieval evaluation
+
+The expanded synthetic suite has 72 questions across 12 PDF, DOCX, and PPTX documents. It adds
+42 questions from six new documents to the original split. The 57-question holdout contains 42
+answerable questions and 15 unanswerable questions with related text. The development set has 12
+answerable questions and three unanswerable questions.
+
+A retrieval pass means every labeled supporting passage appeared in the final six excerpts. MRR@6
+scores the position of the first supporting passage. Empty retrieval on unanswerable questions is
+reported separately. The local evaluation made zero provider calls.
+
+| Retrieval mode | Holdout evidence pass rate | MRR@6 | Median query time | Empty retrieval on unanswerable questions |
+| --- | ---: | ---: | ---: | ---: |
+| BM25 | 34/42 (81.0%) | 0.782 | 0.153 ms | 1/15 |
+| Dense only | 42/42 (100%) | 1.000 | 6.719 ms | 0/15 |
+| Hybrid without reranking | 42/42 (100%) | 0.944 | 6.845 ms | 0/15 |
+| Hybrid with reranking | 42/42 (100%) | 0.976 | 39.712 ms | 0/15 |
+
+All four modes passed all 12 answerable development questions. On the holdout, dense-only covered
+the same evidence as production retrieval and ranked the first supporting passage higher on
+average. Reranking improved the fused ranking without improving evidence coverage. These short
+synthetic documents give most questions a small candidate pool, so the result does not establish
+the same coverage on longer real-world documents. The unanswerable cases measure whether retrieval
+returned anything. A separate live run measured abstention under the production retrieval path.
+
+### Live abstention on the new cases
+
+GPT-6 Luna received excerpts from hybrid retrieval with reranking for all 12 newly added
+unanswerable holdout questions. All **12/12** replies explicitly said the supplied information
+was insufficient. I reviewed the replies against the synthetic sources and found no invented
+answer to the missing question. The runner also detected all 12 abstentions, with zero provider
+errors or rejected responses. Where the model cited a related passage, that citation identifies
+context it saw and does not establish absence across a document. The result applies to this model,
+retrieval configuration, and 12-question cohort.
+
 ## Reproduce
 
 Run from the SparkDocs repository root.
@@ -61,6 +96,7 @@ Run from the SparkDocs repository root.
 ```powershell
 uv run --locked python -m benchmarks.sparkdocs.run --report benchmark-results/bm25.json
 uv run --locked python -m benchmarks.sparkdocs.run --local-models --report benchmark-results/retrieval.json
+uv run --locked python -m benchmarks.sparkdocs.run --expanded --local-models --report benchmark-results/expanded-retrieval.json
 ```
 
 For live GPT-6 Luna generation, supply `OPENAI_API_KEY` in the process environment or pass `--env-file` with a local dotenv path. These commands send only the bundled fictional test inputs. The invocation limit excludes SDK retries.
@@ -71,5 +107,12 @@ uv run --locked python -m benchmarks.sparkdocs.run --local-models --live --split
 ```
 
 The optional gold-evidence replay sends labeled passages directly for selected misses. The answer review file is replaced on each live run that enables it. Review each answer against the evidence for its question before treating citation or phrase matches as quality scores. Git ignores the answer review file and raw reports.
+
+To rerun the 12 new unanswerable cases, use the command below. This cohort saves accepted answers in
+`benchmark-results/expanded-abstention-review.json` when answer review is enabled.
+
+```powershell
+uv run --locked python -m benchmarks.sparkdocs.run --expanded --new-unanswerable --local-models --live --review-answers --max-calls 12 --report benchmark-results/expanded-abstention.json
+```
 
 The [sanitized evidence summary](retrieval-case-study-evidence.json) records the aggregate scores, the Maple trace, and hashes of the reviewed source files. The original runs did not record a Git commit. To pin a future run, supply the full commit with `--source-commit`.
