@@ -281,3 +281,101 @@ def test_greeting_uses_general_chat_without_retrieval(
     assert not app.expander
     retrieve.assert_not_called()
     provider.generate.assert_called_once()
+
+
+def test_thanks_after_document_answer_uses_general_chat(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = Mock()
+    provider.generate.side_effect = ["DOCUMENT", "Seven days. [PDF page 3]", "You're welcome!"]
+    monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
+    monkeypatch.setattr(retrieval, "FastEmbedReranker", Mock())
+    retrieve = Mock(return_value=(Section("PDF page 3", "Seven days."),))
+    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+
+    app.radio[0].set_value("Try the sample handbook").run()
+    app.sidebar.text_input[1].set_value("test-key")
+    app.sidebar.checkbox[0].check().run()
+    app.chat_input[0].set_value("When is the outdoor claim due?").run()
+    app.chat_input[0].set_value("thanks for answering so politely, many thanks and regards!").run()
+
+    assert not app.error and not app.exception
+    assert len(app.chat_message) == 4
+    assert [item.label for item in app.expander] == ["PDF page 3 (cited)"]
+    assert provider.generate.call_count == 3
+    assert "<source" not in provider.generate.call_args.args[0]
+    retrieve.assert_called_once()
+
+
+def test_unclear_route_returns_a_chat_reply_without_retrieval(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = Mock()
+    provider.generate.side_effect = ["Unexpected response", "Which claim do you mean?"]
+    monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
+    retrieve = Mock()
+    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    app.radio[0].set_value("Try the sample handbook").run()
+    app.sidebar.text_input[1].set_value("test-key")
+    app.sidebar.checkbox[0].check().run()
+    app.chat_input[0].set_value("What about that?").run()
+
+    assert not app.error and not app.exception and not app.expander
+    assert app.session_state["sparkdocs_doc_chat_history_ask"][-1].response == (
+        "Which claim do you mean?"
+    )
+    retrieve.assert_not_called()
+    assert provider.generate.call_count == 2
+    prompt = provider.generate.call_args.args[0]
+    assert "Ask one concise clarifying question" in prompt
+    assert "<source" not in prompt
+
+
+@pytest.mark.parametrize("rejected_answer", ["Thanks!", "Thanks! [PDF page 99]"])
+def test_misrouted_social_reply_recovers_after_citation_failure(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch, rejected_answer: str
+) -> None:
+    provider = Mock()
+    provider.generate.side_effect = [
+        "DOCUMENT",
+        "Seven days. [PDF page 3]",
+        "DOCUMENT",
+        rejected_answer,
+        "You're welcome!",
+    ]
+    monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
+    monkeypatch.setattr(retrieval, "FastEmbedReranker", Mock())
+    retrieve = Mock(return_value=(Section("PDF page 3", "Private test excerpt."),))
+    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    app.radio[0].set_value("Try the sample handbook").run()
+    app.sidebar.text_input[1].set_value("test-key")
+    app.sidebar.checkbox[0].check().run()
+    app.chat_input[0].set_value("When is the outdoor claim due?").run()
+    app.chat_input[0].set_value("thanks for the response, you responded very kindly").run()
+
+    assert not app.error and not app.exception
+    assert [item.label for item in app.expander] == ["PDF page 3 (cited)"]
+    assert app.session_state["sparkdocs_doc_chat_history_ask"][-1].response == "You're welcome!"
+    assert retrieve.call_count == 2
+    assert provider.generate.call_count == 5
+    prompt = provider.generate.call_args.args[0]
+    assert "Private test excerpt." not in prompt and "PDF page 99" not in prompt
+    assert "<failure>The model" in prompt
+
+
+def test_provider_failure_and_failed_retry_leave_a_chat_reply(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = Mock()
+    provider.generate.side_effect = RuntimeError("private provider diagnostics")
+    monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
+    app.sidebar.text_input[1].set_value("test-key")
+    app.sidebar.checkbox[0].check().run()
+    app.chat_input[0].set_value("Hello").run()
+
+    assert not app.error and not app.exception
+    assert provider.generate.call_count == 2
+    prompt = provider.generate.call_args.args[0]
+    assert "<failure>" in prompt and "private provider diagnostics" not in prompt
+    response = app.session_state["sparkdocs_doc_chat_history_ask"][-1].response
+    assert response.startswith("I couldn't finish that request.")
