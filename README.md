@@ -76,7 +76,7 @@ locally. Embedding and reranking run on your machine using the installed models.
 1. Under **Document source**, select **Try the sample handbook**. SparkDocs indexes a fictional
    equipment claims handbook using the same pipeline as an uploaded PDF. Allow time for the first
    model downloads during upload or search.
-2. Select **Find local evidence**, fill the chat input with the sample question about the outdoor
+2. Select **Find Local Evidence**, fill the chat input with the sample question about the outdoor
    battery claim deadline, and submit it. Page 3 gives the seven-day outdoor deadline. Page 2
    describes a separate 30-day indoor deadline. Local evidence lookup works without an API key.
 3. To try cloud chat, choose a provider, enter your key, confirm consent, and select
@@ -88,10 +88,13 @@ locally. Embedding and reranking run on your machine using the installed models.
 5. Replace the document to start a new conversation, or use **Clear document, provider settings,
    and keys** to end the session.
 
-Each chat tab keeps its own conversation. **Ask SparkDocs** automatically chooses between general and document answers when a document is
-loaded. **Document only** always uses retrieved sources. **General chat** works without a document,
-and **Find local evidence** makes no provider request. Supported providers stream replies, with
-document citations checked before the answer is retained in the conversation.
+Both tabs share the loaded document and keep their results when you switch.
+
+- **Ask SparkDocs** handles follow-ups and general questions. Document answers include expandable
+  citations. When information is missing, SparkDocs identifies the gap and can offer separately
+  labeled general guidance. Supported providers stream replies.
+- **Find Local Evidence** shows matching excerpts and source locations using local retrieval.
+  It works without an API key or cloud consent.
 
 ## Hosted demo
 
