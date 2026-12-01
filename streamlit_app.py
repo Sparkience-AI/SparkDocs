@@ -285,6 +285,7 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
                     preview.text("".join(chunks))
                     last_draw = now
 
+            provider = None
             try:
                 # Reuse the same evidence when inspecting the immediately preceding question.
                 if not ask_cloud and history and history[-1].question == question:
@@ -344,7 +345,7 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
                                         document_gap=result.answer,
                                     )
                                 except SparkDocsError:
-                                    st.info("General guidance is temporarily unavailable.")
+                                    pass
                             if guidance.strip().upper().rstrip(".") == "NO_GUIDANCE":
                                 guidance = ""
                         turn = ChatTurn(question, result, provider_kind, guidance)
@@ -356,7 +357,13 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
                             and isinstance(previous.response, str)
                         ]
                         with st.spinner("Writing an answer..."):
-                            response = answer_general(provider, question, exchanges, show_delta)
+                            response = answer_general(
+                                provider,
+                                question,
+                                exchanges,
+                                show_delta,
+                                clarify=use_document is None,
+                            )
                         turn = ChatTurn(question, response, provider_kind)
                 else:
                     previous_questions = [previous.question for previous in history]
@@ -366,25 +373,43 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
                             index, contextualize_question(question, previous_questions)
                         )
                     turn = ChatTurn(question, evidence)
-            except InsufficientEvidenceError:
-                st.info(NO_EVIDENCE_MESSAGE)
-            except SparkDocsError as exc:
-                st.error(str(exc))
-            except Exception:
+            except Exception as exc:
                 if ask_cloud:
-                    st.error(
-                        "Could not answer the question. Check your model settings and try again."
+                    preview.empty()
+                    chunks.clear()
+                    last_draw = 0.0
+                    failure = (
+                        str(exc)
+                        if isinstance(exc, SparkDocsError)
+                        else "SparkDocs could not complete this request."
                     )
+                    response = f"I couldn't finish that request. {failure}"
+                    if provider is not None:
+                        try:
+                            with st.spinner("Recovering the reply..."):
+                                response = answer_general(
+                                    provider, question, (), show_delta, failure=failure
+                                )
+                        except Exception:
+                            preview.empty()
+                    turn = ChatTurn(question, response, provider_kind)
                 else:
-                    st.error("Could not retrieve local evidence. Check your models and try again.")
-            else:
-                history.append(turn)
-                if len(history) > MAX_CHAT_TURNS:
-                    del history[:-MAX_CHAT_TURNS]
-                    st.rerun()
-                render_response(turn, animate=True)
+                    if isinstance(exc, InsufficientEvidenceError):
+                        st.info(NO_EVIDENCE_MESSAGE)
+                    elif isinstance(exc, SparkDocsError):
+                        st.error(str(exc))
+                    else:
+                        st.error(
+                            "Could not retrieve local evidence. Check your models and try again."
+                        )
+                    return
             finally:
                 preview.empty()
+            history.append(turn)
+            if len(history) > MAX_CHAT_TURNS:
+                del history[:-MAX_CHAT_TURNS]
+                st.rerun()
+            render_response(turn, animate=True)
 
 
 chat_modes = (
