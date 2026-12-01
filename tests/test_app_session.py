@@ -62,9 +62,7 @@ def assert_no_document(app: AppTest) -> None:
     assert "sparkdocs_upload_digest" not in app.session_state
     assert [tab.label for tab in app.tabs] == [
         "Ask SparkDocs",
-        "Document only",
-        "General chat",
-        "Find local evidence",
+        "Find Local Evidence",
     ]
 
 
@@ -166,7 +164,12 @@ def test_chat_keeps_followups_and_citations_across_local_mode(
     app: AppTest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     provider = Mock()
-    provider.generate.side_effect = ["Seven days. [PDF page 3]", "Thirty days. [PDF page 2]"]
+    provider.generate.side_effect = [
+        "DOCUMENT",
+        "Seven days. [PDF page 3]",
+        "DOCUMENT",
+        "Thirty days. [PDF page 2]",
+    ]
     monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
     monkeypatch.setattr(retrieval, "FastEmbedReranker", Mock())
     outdoor = Section("PDF page 3", "Seven days.")
@@ -175,7 +178,7 @@ def test_chat_keeps_followups_and_citations_across_local_mode(
     monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
 
     app.radio[0].set_value("Try the sample handbook").run()
-    app.session_state["sparkdocs_active_tab"] = "Document only"
+    app.session_state["sparkdocs_active_tab"] = "Ask SparkDocs"
     app.run()
     assert app.chat_input[0].proto.disabled
     assert provider.generate.call_count == 0
@@ -183,7 +186,7 @@ def test_chat_keeps_followups_and_citations_across_local_mode(
     app.sidebar.text_input[1].set_value("test-key")
     app.sidebar.checkbox[0].check().run()
     first = "When is the outdoor battery claim due?"
-    app.session_state["sparkdocs_active_tab"] = "Document only"
+    app.session_state["sparkdocs_active_tab"] = "Ask SparkDocs"
     app.run()
     app.chat_input[0].set_value(first).run()
     assert not app.exception and not app.error
@@ -191,17 +194,17 @@ def test_chat_keeps_followups_and_citations_across_local_mode(
     assert not app.expander[0].proto.expanded
     assert len(app.chat_message) == 2
 
-    assert provider.generate.call_count == 1
-    app.session_state["sparkdocs_active_tab"] = "Find local evidence"
+    assert provider.generate.call_count == 2
+    app.session_state["sparkdocs_active_tab"] = "Find Local Evidence"
     app.run()
     assert not app.chat_message
     assert len(app.chat_input) == 1
     app.chat_input[0].set_value("Local-only comparison of both rules").run()
     assert len(app.chat_message) == 2
-    assert provider.generate.call_count == 1
+    assert provider.generate.call_count == 2
 
     followup = "What about indoor ones?"
-    app.session_state["sparkdocs_active_tab"] = "Document only"
+    app.session_state["sparkdocs_active_tab"] = "Ask SparkDocs"
     app.run()
     assert len(app.chat_message) == 2
     app.chat_input[0].set_value(followup).run()
@@ -216,12 +219,65 @@ def test_chat_keeps_followups_and_citations_across_local_mode(
     prompt = provider.generate.call_args.args[0]
     assert first in prompt and followup in prompt
     assert "Local-only comparison" not in prompt
-    assert provider.generate.call_count == 2
+    assert provider.generate.call_count == 4
     app.run()
-    assert provider.generate.call_count == 2
+    assert provider.generate.call_count == 4
     assert len(app.chat_message) == 4
 
     app.radio[0].set_value("Upload a document").run()
     assert not app.chat_message
-    key = "sparkdocs_doc_chat_history_document"
+    key = "sparkdocs_doc_chat_history_ask"
     assert key not in app.session_state or not app.session_state[key]
+
+
+@pytest.mark.parametrize("has_evidence", [True, False])
+def test_document_gap_keeps_general_guidance_separate(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch, has_evidence: bool
+) -> None:
+    provider = Mock()
+    replies = ["DOCUMENT"]
+    if has_evidence:
+        replies.append(
+            "Seven days. [PDF page 3] The document does not provide enough information "
+            "about late claims."
+        )
+    replies.append("Generally, contact the lending desk.")
+    provider.generate.side_effect = replies
+    monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
+    monkeypatch.setattr(retrieval, "FastEmbedReranker", Mock())
+    evidence = (Section("PDF page 3", "Outdoor deadline: seven days."),) if has_evidence else ()
+    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", Mock(return_value=evidence))
+
+    app.radio[0].set_value("Try the sample handbook").run()
+    app.sidebar.text_input[1].set_value("test-key")
+    app.sidebar.checkbox[0].check().run()
+    app.chat_input[0].set_value("When is it due and what if a claim is late?").run()
+
+    assert not app.exception and not app.error
+    assert [element.label for element in app.expander] == (
+        ["PDF page 3 (cited)"] if has_evidence else []
+    )
+    assert "General guidance" in [element.value for element in app.caption]
+    assert "Generally, contact the lending desk." in [element.value for element in app.text]
+    prompt = provider.generate.call_args.args[0]
+    assert "<document_gap>" in prompt
+    assert "<source" not in prompt and "Outdoor deadline: seven days." not in prompt
+
+
+def test_greeting_uses_general_chat_without_retrieval(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = Mock()
+    provider.generate.return_value = "Hello! How can I help?"
+    monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
+    retrieve = Mock()
+    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    app.radio[0].set_value("Try the sample handbook").run()
+    app.sidebar.text_input[1].set_value("test-key")
+    app.sidebar.checkbox[0].check().run()
+    app.chat_input[0].set_value("hello").run()
+
+    assert not app.exception and not app.error
+    assert not app.expander
+    retrieve.assert_not_called()
+    provider.generate.assert_called_once()
