@@ -34,7 +34,7 @@ def test_sample_evidence_is_visible_without_a_provider(monkeypatch: pytest.Monke
     monkeypatch.setattr(providers, "create_provider", reject_cloud_call)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.radio[0].set_value("Try the sample handbook").run()
-    app.session_state["sparkdocs_active_tab"] = "Find local evidence"
+    app.session_state["sparkdocs_active_tab"] = "Find Local Evidence"
     app.run()
     app.chat_input[0].set_value(SAMPLE_QUESTIONS[0]).run()
 
