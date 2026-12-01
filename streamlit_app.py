@@ -21,6 +21,7 @@ from sparkdocs.providers import (
 from sparkdocs.retrieval import FastEmbedDense, FastEmbedReranker, HybridRetriever, build_index
 from sparkdocs.sample import SAMPLE_FILENAME, SAMPLE_QUESTIONS, sample_pdf
 from sparkdocs.service import (
+    ABSTENTION_MARKERS,
     AnswerResult,
     DocumentQuestionService,
     answer_general,
@@ -42,6 +43,7 @@ class ChatTurn:
     question: str
     response: AnswerResult | tuple[Section, ...] | str
     provider: ProviderKind | None = None
+    general_guidance: str = ""
 
 
 def render_response(turn: ChatTurn, *, animate: bool = False) -> None:
@@ -57,6 +59,9 @@ def render_response(turn: ChatTurn, *, animate: bool = False) -> None:
         st.html(f'<div class="sparkdocs-answer{appearance}">{safe_answer}</div>')
         if isinstance(response, str):
             return
+        if turn.general_guidance:
+            st.caption("General guidance")
+            st.text(turn.general_guidance)
         provider_name = PROVIDER_LABELS[turn.provider]
         cited_locators = response.cited_locators
         for excerpt in response.evidence:
@@ -226,12 +231,7 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
     history: list[ChatTurn] = st.session_state.setdefault(f"{CHAT_HISTORY_KEY}_{slug}", [])
     if not available:
         st.caption("Upload a document or choose the sample handbook to start here.")
-    if (
-        available
-        and index is not None
-        and slug != "general"
-        and source == "Try the sample handbook"
-    ):
+    if available and index is not None and source == "Try the sample handbook":
         with st.container(horizontal=True):
             for label, sample_question in zip(
                 ("Outdoor claim deadline", "Replacement kit limit"), SAMPLE_QUESTIONS, strict=True
@@ -253,13 +253,13 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
             with st.chat_message("assistant", avatar=":material/description:"):
                 render_response(turn)
 
-    ask_cloud = mode != "Find local evidence"
+    ask_cloud = slug == "ask"
     can_ask_cloud = bool(api_key.strip() and cloud_consent and model.strip())
     if ask_cloud and not can_ask_cloud:
         st.caption("Set a model ID and API key and confirm cloud consent in the sidebar.")
     question = (
         st.bottom.chat_input(
-            "Message SparkDocs",
+            "Message SparkDocs" if ask_cloud else "Search this document",
             max_chars=2_000,
             key=question_key,
             disabled=not available or (ask_cloud and not can_ask_cloud),
@@ -303,26 +303,51 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
                         if previous.provider == provider_kind
                         and isinstance(previous.response, AnswerResult)
                     ]
+                    routing_context = [
+                        ("DOCUMENT" if isinstance(previous.response, AnswerResult) else "GENERAL")
+                        + f": {previous.question}"
+                        for previous in history
+                        if previous.provider == provider_kind
+                    ]
                     with st.spinner("Choosing how to answer..."):
-                        use_document = index is not None and (
-                            mode == "Document only"
-                            or (
-                                mode == "Ask SparkDocs"
-                                and needs_document(provider, question, previous_questions)
-                            )
+                        use_document = index is not None and needs_document(
+                            provider, question, routing_context
                         )
-                    if use_document:
+                    if use_document and index is not None:
                         service = DocumentQuestionService(
                             provider, HybridRetriever(dense_model(), reranker_model())
                         )
                         with st.spinner("Searching sources and checking citations..."):
-                            result = service.answer(
-                                index,
-                                question,
-                                previous_questions=previous_questions,
-                                on_delta=show_delta,
-                            )
-                        turn = ChatTurn(question, result, provider_kind)
+                            try:
+                                result = service.answer(
+                                    index,
+                                    question,
+                                    previous_questions=previous_questions,
+                                    on_delta=show_delta,
+                                    mark_document_gaps=True,
+                                )
+                            except InsufficientEvidenceError:
+                                result = AnswerResult(
+                                    "No matching evidence was found in the document.", (), ()
+                                )
+                        guidance = ""
+                        if not result.evidence or any(
+                            marker in result.answer.lower() for marker in ABSTENTION_MARKERS
+                        ):
+                            preview.empty()
+                            with st.spinner("Checking for useful general guidance..."):
+                                try:
+                                    guidance = answer_general(
+                                        provider,
+                                        question,
+                                        [(prior, "") for prior in previous_questions[-2:]],
+                                        document_gap=result.answer,
+                                    )
+                                except SparkDocsError:
+                                    st.info("General guidance is temporarily unavailable.")
+                            if guidance.strip().upper().rstrip(".") == "NO_GUIDANCE":
+                                guidance = ""
+                        turn = ChatTurn(question, result, provider_kind, guidance)
                     else:
                         exchanges = [
                             (previous.question, previous.response)
@@ -364,9 +389,7 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
 
 chat_modes = (
     ("Ask SparkDocs", "ask"),
-    ("Document only", "document"),
-    ("General chat", "general"),
-    ("Find local evidence", "evidence"),
+    ("Find Local Evidence", "evidence"),
 )
 with st.container(key="sparkdocs_chat_panel"):
     tabs = st.tabs(
@@ -376,4 +399,4 @@ with st.container(key="sparkdocs_chat_panel"):
         if not tab.open:
             continue
         with tab:
-            render_chat(label, slug, available=slug in {"ask", "general"} or index is not None)
+            render_chat(label, slug, available=slug == "ask" or index is not None)

@@ -43,10 +43,13 @@ I kept the production pipeline. Dense-only earned a follow-up on fresh documents
 
 ## Follow-up questions in chat
 
-SparkDocs now starts each turn with a fresh evidence search. It can use up to two recent user
+Ask SparkDocs starts each document question with a fresh evidence search. It can use up to two recent user
 questions, capped at 600 characters in total, as context for retrieval and answer generation.
 The answer shows its own expandable sources. Citation validation checks those sources against
-the evidence selected for that turn.
+the evidence selected for that turn. When evidence cannot answer part of a question, the chat
+identifies the gap and can show labeled general guidance. Find Local Evidence shares the loaded
+document and lets users inspect retrieved passages without a provider request. The benchmark
+below measures the grounded pipeline independently of general chat and its guidance.
 
 In a local retrieval check with the built-in Maple sample, the outdoor battery claim question ranked
 page 3 first. The follow-up *What about indoor ones?* ranked page 2 first both with and without the
