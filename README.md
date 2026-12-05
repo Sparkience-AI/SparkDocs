@@ -98,9 +98,11 @@ Both tabs share the loaded document and keep their results when you switch.
 
 ## Hosted demo
 
-The historical demo URL is <https://sparkdocs.streamlit.app/>. The local sample above is the
-documented walkthrough for this repository. Availability and revision of the historical deployment
-are unverified. In a hosted deployment, the server receives the document and API key in memory.
+The [SparkDocs hosted demo](https://sparkdocs.streamlit.app/) was verified on December 6, 2026.
+The hosted UI shows both **Ask SparkDocs** and **Find Local Evidence**. Use the sample handbook
+from the walkthrough above to try the demo.
+
+In a hosted deployment, the server receives the document and API key in memory.
 Use disposable low-quota keys and non-sensitive documents for hosted demos.
 
 ## Security and privacy
