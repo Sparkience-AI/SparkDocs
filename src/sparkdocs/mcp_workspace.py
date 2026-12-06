@@ -11,8 +11,8 @@ from sparkdocs.ingestion import FORMAT_SPECS, UploadPolicy, ingest_upload
 from sparkdocs.models import DocumentIndex, IngestedDocument
 from sparkdocs.retrieval import (
     DenseEmbedder,
+    DenseRetriever,
     FastEmbedDense,
-    FastEmbedReranker,
     HybridRetriever,
     Reranker,
     build_index,
@@ -42,7 +42,7 @@ class DocumentWorkspace:
         *,
         policy: UploadPolicy | None = None,
         embedder_factory: Callable[[], DenseEmbedder] = FastEmbedDense,
-        reranker_factory: Callable[[], Reranker] = FastEmbedReranker,
+        reranker_factory: Callable[[], Reranker] | None = None,
     ) -> None:
         try:
             root = allowed_root.resolve(strict=True)
@@ -56,7 +56,7 @@ class DocumentWorkspace:
         self._reranker_factory = reranker_factory
         self._document: IngestedDocument | None = None
         self._index: DocumentIndex | None = None
-        self._retriever: HybridRetriever | None = None
+        self._retriever: DenseRetriever | None = None
 
     def _resolve_document(self, relative_path: str) -> Path:
         candidate = Path(relative_path)
@@ -94,7 +94,11 @@ class DocumentWorkspace:
             )
             embedder = self._embedder_factory()
             index = build_index(document, embedder)
-            retriever = HybridRetriever(embedder, self._reranker_factory())
+            retriever = (
+                HybridRetriever(embedder, self._reranker_factory())
+                if self._reranker_factory
+                else DenseRetriever(embedder)
+            )
         except SparkDocsError as exc:
             raise WorkspaceError(str(exc)) from exc
         except Exception as exc:

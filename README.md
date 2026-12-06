@@ -8,9 +8,9 @@ documents with an explicit bring-your-own-key model rather than upload them to a
 store.
 
 SparkDocs validates and extracts documents in memory, builds structure-aware overlapping chunks,
-and retrieves evidence locally using dense embeddings plus BM25 keyword search. Reciprocal rank
-fusion (RRF) combines those results, a local cross-encoder reranks them, and only a bounded evidence
-set is sent in one request to the user-selected Gemini, OpenAI, or Anthropic model. Returned citation
+and retrieves evidence locally with dense embeddings. The six highest-ranked matching
+chunks are eligible for the bounded evidence sent to the selected Gemini, OpenAI, or
+Anthropic model. Returned citation
 labels are restricted to retrieved locations;
 SparkDocs does not independently prove that every generated claim is entailed by its citation.
 
@@ -26,7 +26,7 @@ the excerpts for that turn.
 - Limits archive members, expanded size, compression ratio, pages/slides, sections, and extracted
   characters.
 - Preserves PDF page, DOCX paragraph/table-row, and PPTX slide locators.
-- Uses local FastEmbed ONNX models for dense retrieval and cross-encoder reranking.
+- Uses a local FastEmbed ONNX model for dense retrieval.
 - Applies a strict evidence budget and rejects citations outside the retrieved-location allowlist.
 - Keeps uploads, extracted content, and chat history in Streamlit session memory.
 - Sends character-bounded selected evidence, the current question, and bounded recent user questions
@@ -51,7 +51,7 @@ Prerequisites:
 - Python 3.11, 3.12, or 3.13
 - [uv](https://docs.astral.sh/uv/)
 - A Gemini, OpenAI, or Anthropic API key for Q&A; ingestion and tests do not need a key
-- Network access on first interactive use to download the local embedding and reranking model
+- Network access on first interactive use to download the local embedding model
   weights; subsequent runs use the local model cache
 
 ```bash
@@ -69,7 +69,7 @@ provider account and the field is editable. The committed local configuration bi
 loopback and disables Streamlit usage reporting. Keys are passed directly to session-owned clients;
 they are not copied into the process environment or written to disk. OpenAI requests explicitly set
 `store=false`. FastEmbed downloads model weights from Hugging Face on first use and caches them
-locally. Embedding and reranking run on your machine using the installed models.
+locally. Embedding and similarity search run locally.
 
 ### Try the sample handbook
 
@@ -149,7 +149,7 @@ uv sync --locked --extra mcp
 uv run --locked --extra mcp sparkdocs-mcp --allowed-root ./documents
 ```
 
-On Windows, add `--warm-models` to load both retrieval models before the MCP server accepts
+On Windows, add `--warm-models` to load the embedding model before the MCP server accepts
 requests. Allow time for first-use model downloads. To verify the Codex CLI integration from
 PowerShell, run `./scripts/test_codex_mcp.ps1` with a signed-in Codex CLI. The script uses a
 synthetic PDF, checks all four MCP replies, and confirms the document is cleared.
@@ -175,7 +175,7 @@ Streamlit UI
     │       └── normalized document sections with source locators
     │
     ├── structure-aware overlapping chunks
-    │       └── local dense + BM25 retrieval → RRF → cross-encoder reranking
+    │       └── local dense retrieval
     │
     └── bounded, escaped question context and evidence
             └── one grounded provider request + per-answer citation validation
