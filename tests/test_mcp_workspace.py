@@ -18,11 +18,6 @@ class KeywordEmbedder:
         return [1.0, 0.0] if "retention" in text.lower() else [0.0, 1.0]
 
 
-class StableReranker:
-    def score(self, query: str, documents: Sequence[str]) -> Sequence[float]:
-        return [float(len(documents) - index) for index in range(len(documents))]
-
-
 class FailingEmbedder:
     def embed_documents(self, texts: Sequence[str]) -> Sequence[Sequence[float]]:
         raise RuntimeError("internal-path-or-secret")
@@ -43,7 +38,6 @@ def _workspace(root: Path) -> DocumentWorkspace:
     return DocumentWorkspace(
         root,
         embedder_factory=KeywordEmbedder,
-        reranker_factory=StableReranker,
     )
 
 
@@ -96,7 +90,6 @@ def test_workspace_sanitizes_unexpected_indexing_errors(tmp_path: Path) -> None:
     workspace = DocumentWorkspace(
         tmp_path,
         embedder_factory=FailingEmbedder,
-        reranker_factory=StableReranker,
     )
 
     with pytest.raises(WorkspaceError, match="indexed safely") as caught:

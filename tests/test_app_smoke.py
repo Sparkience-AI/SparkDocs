@@ -8,7 +8,7 @@ def test_app_entry_point_compiles_without_shared_passkey() -> None:
     compile(APP_SOURCE, "streamlit_app.py", "exec")
     assert "SparkDocs" in APP_SOURCE
     assert "file_uploader" in APP_SOURCE
-    assert "HybridRetriever" in APP_SOURCE
+    assert "DenseRetriever" in APP_SOURCE
     assert "build_index" in APP_SOURCE
     assert "create_provider(provider_kind, api_key, model)" in APP_SOURCE
     assert "list(ProviderKind)" in APP_SOURCE

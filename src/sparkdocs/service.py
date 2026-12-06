@@ -14,7 +14,7 @@ from sparkdocs.errors import (
 from sparkdocs.models import DocumentIndex, Section
 from sparkdocs.prompts import build_grounded_answer_prompt
 from sparkdocs.providers import TextProvider, explain_provider_failure, generate_text
-from sparkdocs.retrieval import HybridRetriever
+from sparkdocs.retrieval import DenseRetriever
 
 CITATION_PATTERN = re.compile(r"\[([^\[\]]{1,200})\]")
 ABSTENTION_MARKERS = ("does not provide enough information", "insufficient evidence")
@@ -144,12 +144,12 @@ class AnswerResult:
 
 
 class DocumentQuestionService:
-    """Bounded question-answering facade over local hybrid retrieval."""
+    """Bounded question-answering facade over local retrieval."""
 
     def __init__(
         self,
         provider: TextProvider,
-        retriever: HybridRetriever,
+        retriever: DenseRetriever,
         *,
         max_question_characters: int = 2_000,
         max_evidence_characters: int = 24_000,

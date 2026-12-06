@@ -119,3 +119,49 @@ uv run --locked python -m benchmarks.sparkdocs.run --expanded --new-unanswerable
 ```
 
 The [sanitized evidence summary](retrieval-case-study-evidence.json) records the aggregate scores, the Maple trace, and hashes of the reviewed source files. The original runs did not record a Git commit. To pin a future run, supply the full commit with `--source-commit`.
+
+### Choosing the application retriever
+
+Streamlit and MCP now use dense retrieval. The decision benchmark reproduces the comparison
+against the previous hybrid retriever with reranking:
+
+```powershell
+uv run --locked python -m benchmarks.sparkdocs.decision
+```
+
+The runner replays the published 57-question holdout and adds 27 questions across three
+60-section synthetic documents. Each new document tests a different failure mode:
+paraphrased equipment names at different depots, similar authorization IDs, or two
+required passages from the same dispatch site. It checks every source label after parsing
+and checks that both the dense production retriever and the historical baseline reproduce
+their benchmark excerpts on every query.
+
+All five configurations use the same six-excerpt budget. The retrieval pick must retain
+every answerable case the previous pipeline passed. Among eligible candidates, the runner
+maximizes complete evidence coverage and breaks ties in favor of simpler configurations.
+The report includes per-question regressions, first-support MRR, retrieval timings and
+unanswerable cases. Returning a related passage for an unanswerable question is common.
+Answer abstention requires a separate generation check.
+
+To include a paired GPT-6 Luna check, append `--env-file $envFile` to the command. It
+compares the pick and the previous retriever (dense and current if the baseline wins) on the
+same nine predetermined stress questions, with at most 18 provider invocations. The
+report includes the generated answers for review. Phrase checks can miss valid wording
+or accept incorrect relationships. Check the answers and citations when interpreting the live checks. The default report is `benchmark-results/retrieval-decision.json`.
+
+The 84-question synthetic run supported switching to dense-only.
+
+| Configuration | Complete evidence | MRR@6 | Median retrieval |
+| --- | ---: | ---: | ---: |
+| BM25 | 56/66 | 0.782 | 0.26 ms |
+| Dense | 66/66 | 0.912 | 10.75 ms |
+| Hybrid | 66/66 | 0.919 | 11.20 ms |
+| Dense with reranking | 65/66 | 0.938 | 75.89 ms |
+| Hybrid with reranking | 65/66 | 0.938 | 82.72 ms |
+
+Dense search recovered the Birch radio policy on PDF page 33, which both reranked
+configurations dropped from their six excerpts. GPT-6 Luna cited the 45-hour window but
+hedged on whether it applied to walkie-talkies, despite passing the automatic check.
+Conversely, the baseline correctly abstained on the missing processing fee and got
+flagged because its wording fell outside the scorer's expected phrases. These checks
+measure one synthetic corpus and a nine-question paired generation sample.

@@ -157,10 +157,28 @@ def _rrf(*rankings: Sequence[int]) -> list[int]:
     ]
 
 
-class HybridRetriever:
-    def __init__(self, embedder: DenseEmbedder, reranker: Reranker | None = None) -> None:
+def _rerank(
+    index: DocumentIndex, question: str, positions: list[int], reranker: Reranker
+) -> list[int]:
+    if not positions:
+        return []
+    scores = reranker.score(question, [index.chunks[position].text for position in positions])
+    if len(scores) != len(positions):
+        raise ValueError("The reranker returned an unexpected score count.")
+    return [
+        position
+        for _, position in sorted(
+            zip(scores, positions, strict=True), reverse=True, key=lambda pair: pair[0]
+        )
+    ]
+
+
+class DenseRetriever:
+    def __init__(self, embedder: DenseEmbedder) -> None:
         self._embedder = embedder
-        self._reranker = reranker
+
+    def _rank(self, index: DocumentIndex, question: str, limit: int) -> list[int]:
+        return _dense_ranking(index, self._embedder.embed_query(question))[:limit]
 
     def retrieve(
         self,
@@ -173,26 +191,10 @@ class HybridRetriever:
     ) -> tuple[Section, ...]:
         if candidate_limit < 1 or result_limit < 1 or max_characters < 1:
             raise ValueError("Retrieval limits must be positive.")
-        dense = _dense_ranking(index, self._embedder.embed_query(question))[:candidate_limit]
-        keyword = _bm25_ranking(index.chunks, question)[:candidate_limit]
-        fused = _rrf(dense, keyword)[:candidate_limit]
-        if not fused:
-            return ()
-        if self._reranker is not None:
-            scores = self._reranker.score(
-                question, [index.chunks[position].text for position in fused]
-            )
-            if len(scores) != len(fused):
-                raise ValueError("The reranker returned an unexpected score count.")
-            fused = [
-                position
-                for _, position in sorted(
-                    zip(scores, fused, strict=True), key=lambda item: item[0], reverse=True
-                )
-            ]
+        positions = self._rank(index, question, candidate_limit)
         selected: list[Section] = []
         remaining = max_characters
-        for position in fused[:result_limit]:
+        for position in positions[:result_limit]:
             if remaining <= 0:
                 break
             chunk = index.chunks[position]
@@ -201,3 +203,17 @@ class HybridRetriever:
                 selected.append(Section(chunk.locator, text))
                 remaining -= len(text)
         return tuple(selected)
+
+
+class HybridRetriever(DenseRetriever):
+    def __init__(self, embedder: DenseEmbedder, reranker: Reranker | None = None) -> None:
+        super().__init__(embedder)
+        self._reranker = reranker
+
+    def _rank(self, index: DocumentIndex, question: str, limit: int) -> list[int]:
+        dense = super()._rank(index, question, limit)
+        keyword = _bm25_ranking(index.chunks, question)[:limit]
+        fused = _rrf(dense, keyword)[:limit]
+        if self._reranker is not None:
+            return _rerank(index, question, fused, self._reranker)
+        return fused

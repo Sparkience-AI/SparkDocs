@@ -11,7 +11,7 @@ from threading import Lock
 from typing import Any, ParamSpec, TypeVar, cast
 
 from sparkdocs.mcp_workspace import DocumentWorkspace
-from sparkdocs.retrieval import FastEmbedDense, FastEmbedReranker
+from sparkdocs.retrieval import FastEmbedDense
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -83,15 +83,15 @@ def main() -> None:
         help="Existing directory containing documents the MCP process may read.",
     )
     parser.add_argument(
-        "--warm-models", action="store_true", help="Load retrieval models before accepting calls."
+        "--warm-models",
+        action="store_true",
+        help="Load the embedding model before accepting calls.",
     )
     args = parser.parse_args()
     workspace = DocumentWorkspace(args.allowed_root)
     if args.warm_models:
-        embedder, reranker = FastEmbedDense(), FastEmbedReranker()
-        workspace = DocumentWorkspace(
-            args.allowed_root, embedder_factory=lambda: embedder, reranker_factory=lambda: reranker
-        )
+        embedder = FastEmbedDense()
+        workspace = DocumentWorkspace(args.allowed_root, embedder_factory=lambda: embedder)
     create_server(workspace).run(transport="stdio")
 
 

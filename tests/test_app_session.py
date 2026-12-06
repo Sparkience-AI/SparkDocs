@@ -22,7 +22,7 @@ def test_general_chat_without_retrieval(
     provider.generate.side_effect = ["GENERAL", "Paris."] if load_document else ["Paris."]
     monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
     retrieve = Mock()
-    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    monkeypatch.setattr(retrieval.DenseRetriever, "retrieve", retrieve)
     if load_document:
         app.radio[0].set_value("Try the sample handbook").run()
     app.sidebar.text_input[1].set_value("test-key")
@@ -175,7 +175,7 @@ def test_chat_keeps_followups_and_citations_across_local_mode(
     outdoor = Section("PDF page 3", "Seven days.")
     indoor = Section("PDF page 2", "Thirty days.")
     retrieve = Mock(side_effect=[(outdoor,), (outdoor, indoor), (indoor,)])
-    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    monkeypatch.setattr(retrieval.DenseRetriever, "retrieve", retrieve)
 
     app.radio[0].set_value("Try the sample handbook").run()
     app.session_state["sparkdocs_active_tab"] = "Ask SparkDocs"
@@ -246,7 +246,7 @@ def test_document_gap_keeps_general_guidance_separate(
     monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
     monkeypatch.setattr(retrieval, "FastEmbedReranker", Mock())
     evidence = (Section("PDF page 3", "Outdoor deadline: seven days."),) if has_evidence else ()
-    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", Mock(return_value=evidence))
+    monkeypatch.setattr(retrieval.DenseRetriever, "retrieve", Mock(return_value=evidence))
 
     app.radio[0].set_value("Try the sample handbook").run()
     app.sidebar.text_input[1].set_value("test-key")
@@ -271,7 +271,7 @@ def test_greeting_uses_general_chat_without_retrieval(
     provider.generate.return_value = "Hello! How can I help?"
     monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
     retrieve = Mock()
-    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    monkeypatch.setattr(retrieval.DenseRetriever, "retrieve", retrieve)
     app.radio[0].set_value("Try the sample handbook").run()
     app.sidebar.text_input[1].set_value("test-key")
     app.sidebar.checkbox[0].check().run()
@@ -291,7 +291,7 @@ def test_thanks_after_document_answer_uses_general_chat(
     monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
     monkeypatch.setattr(retrieval, "FastEmbedReranker", Mock())
     retrieve = Mock(return_value=(Section("PDF page 3", "Seven days."),))
-    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    monkeypatch.setattr(retrieval.DenseRetriever, "retrieve", retrieve)
 
     app.radio[0].set_value("Try the sample handbook").run()
     app.sidebar.text_input[1].set_value("test-key")
@@ -314,7 +314,7 @@ def test_unclear_route_returns_a_chat_reply_without_retrieval(
     provider.generate.side_effect = ["Unexpected response", "Which claim do you mean?"]
     monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
     retrieve = Mock()
-    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    monkeypatch.setattr(retrieval.DenseRetriever, "retrieve", retrieve)
     app.radio[0].set_value("Try the sample handbook").run()
     app.sidebar.text_input[1].set_value("test-key")
     app.sidebar.checkbox[0].check().run()
@@ -346,7 +346,7 @@ def test_misrouted_social_reply_recovers_after_citation_failure(
     monkeypatch.setattr(providers, "create_provider", Mock(return_value=provider))
     monkeypatch.setattr(retrieval, "FastEmbedReranker", Mock())
     retrieve = Mock(return_value=(Section("PDF page 3", "Private test excerpt."),))
-    monkeypatch.setattr(retrieval.HybridRetriever, "retrieve", retrieve)
+    monkeypatch.setattr(retrieval.DenseRetriever, "retrieve", retrieve)
     app.radio[0].set_value("Try the sample handbook").run()
     app.sidebar.text_input[1].set_value("test-key")
     app.sidebar.checkbox[0].check().run()

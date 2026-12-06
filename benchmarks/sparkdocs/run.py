@@ -34,6 +34,7 @@ from sparkdocs.retrieval import (
     HybridRetriever,
     _bm25_ranking,
     _dense_ranking,
+    _rerank,
     _rrf,
     build_index,
 )
@@ -94,6 +95,8 @@ def rank_passages(
     question: str,
     embedder: FastEmbedDense | None,
     reranker: FastEmbedReranker | None,
+    *,
+    compare_dense_rerank: bool = False,
 ) -> dict[str, Ranking]:
     def ranking(positions: list[int], seconds: float) -> Ranking:
         candidates = tuple(index.chunks[position] for position in positions)
@@ -117,16 +120,12 @@ def rank_passages(
     rankings["hybrid"] = ranking(fused, fusion_seconds)
 
     started = perf_counter()
-    reranked = fused
-    if fused:
-        scores = reranker.score(question, [index.chunks[position].text for position in fused])
-        reranked = [
-            position
-            for _, position in sorted(
-                zip(scores, fused, strict=True), key=lambda item: item[0], reverse=True
-            )
-        ]
+    reranked = _rerank(index, question, fused, reranker)
     rankings["hybrid_rerank"] = ranking(reranked, fusion_seconds + perf_counter() - started)
+    if compare_dense_rerank:
+        started = perf_counter()
+        reranked = _rerank(index, question, dense, reranker)
+        rankings["dense_rerank"] = ranking(reranked, dense_seconds + perf_counter() - started)
     return rankings
 
 

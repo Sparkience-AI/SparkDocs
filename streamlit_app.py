@@ -18,7 +18,7 @@ from sparkdocs.providers import (
     ProviderKind,
     create_provider,
 )
-from sparkdocs.retrieval import FastEmbedDense, FastEmbedReranker, HybridRetriever, build_index
+from sparkdocs.retrieval import DenseRetriever, FastEmbedDense, build_index
 from sparkdocs.sample import SAMPLE_FILENAME, SAMPLE_QUESTIONS, sample_pdf
 from sparkdocs.service import (
     ABSTENTION_MARKERS,
@@ -105,11 +105,6 @@ def clear_session() -> None:
 @st.cache_resource(show_spinner=False)
 def dense_model() -> FastEmbedDense:
     return FastEmbedDense()
-
-
-@st.cache_resource(show_spinner=False)
-def reranker_model() -> FastEmbedReranker:
-    return FastEmbedReranker()
 
 
 st.set_page_config(layout="wide", page_title="SparkDocs", page_icon="📄")
@@ -201,7 +196,7 @@ else:
             st.error(str(exc))
         else:
             try:
-                with st.spinner("Building the local hybrid retrieval index..."):
+                with st.spinner("Building the local retrieval index..."):
                     index = build_index(ingested_document, dense_model())
             except Exception:
                 st.error(
@@ -315,9 +310,7 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
                             provider, question, routing_context
                         )
                     if use_document and index is not None:
-                        service = DocumentQuestionService(
-                            provider, HybridRetriever(dense_model(), reranker_model())
-                        )
+                        service = DocumentQuestionService(provider, DenseRetriever(dense_model()))
                         with st.spinner("Searching sources and checking citations..."):
                             try:
                                 result = service.answer(
@@ -368,7 +361,7 @@ def render_chat(mode: str, slug: str, *, available: bool) -> None:
                 else:
                     previous_questions = [previous.question for previous in history]
                     with st.spinner("Finding local evidence..."):
-                        retriever = HybridRetriever(dense_model(), reranker_model())
+                        retriever = DenseRetriever(dense_model())
                         evidence = retriever.retrieve(
                             index, contextualize_question(question, previous_questions)
                         )
