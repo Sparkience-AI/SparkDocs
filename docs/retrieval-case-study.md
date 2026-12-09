@@ -1,6 +1,6 @@
 # When does SparkDocs find the right passage?
 
-SparkDocs sends a language model the evidence it retrieves from one document. I wanted to see whether local semantic search and reranking help it find evidence that keyword search misses, and whether the model can tell when the retrieved text does not answer the question.
+SparkDocs once missed the seven-day deadline for outdoor battery claims. The question said “power-cell,” and keyword search missed the policy on page 3. Dense retrieval found it. That failure started a series of tests that led me to use dense search with BGE-small and six excerpts in both Streamlit and MCP.
 
 ## What I measured
 
@@ -33,13 +33,13 @@ On the Maple question, Luna abstained when it saw pages 5 and 6. With page 3 sup
 
 Dense search recovered page 3. Fusion moved it behind two keyword matches, and reranking moved it back to first. Across the holdout, reranking improved the fused ranking without adding evidence coverage. Dense-only ranked the first expected passage first for every answerable question and had the lowest median query time of the model-assisted modes. These results make dense-only worth comparing on fresh documents before changing the production default.
 
-## What I kept
+## How hybrid retrieval recovered the missed deadline
 
-With production retrieval feeding the same GPT-6 Luna model, I counted 12 supported answers out of 12 answerable holdout questions and three abstentions out of three unanswerable questions. All 15 responses passed service validation. The automated abstention check counted two. The third response said the document did not specify a minimum device weight for pickup, which I counted as an abstention after reading it.
+With hybrid retrieval and reranking feeding the same GPT-6 Luna model, I counted 12 supported answers out of 12 answerable holdout questions and three abstentions out of three unanswerable questions. All 15 responses passed service validation. The automated abstention check counted two. The third response said the document did not specify a minimum device weight for pickup, which I counted as an abstention after reading it.
 
-The production evidence included both the seven-day outdoor policy and the 30-day indoor policy. Luna gave the seven-day deadline and cited page 3. That recovered the original miss without supplying the labeled passage by hand.
+The retrieved excerpts included both the seven-day outdoor policy and the 30-day indoor policy. Luna gave the seven-day deadline and cited page 3. That recovered the original miss without supplying the labeled passage by hand.
 
-I kept the production pipeline. Dense-only earned a follow-up on fresh documents because it covered the same evidence, ranked the first supporting passage higher, and queried faster on this holdout. This run measures live answer quality for BM25 and the production pipeline. It leaves dense-only answer quality and behavior on longer documents open.
+I initially kept hybrid retrieval with reranking. Dense-only earned a follow-up on fresh documents because it covered the same evidence, ranked the first supporting passage higher, and queried faster on this holdout. This run measures live answer quality for BM25 and the production pipeline. It leaves dense-only answer quality and behavior on longer documents open.
 
 ## Follow-up questions in chat
 
@@ -49,7 +49,7 @@ The answer shows its own expandable sources. Citation validation checks those so
 the evidence selected for that turn. When evidence cannot answer part of a question, the chat
 identifies the gap and can show labeled general guidance. Find Local Evidence shares the loaded
 document and lets users inspect retrieved passages without a provider request. The benchmark
-below measures the grounded pipeline independently of general chat and its guidance.
+measures the grounded pipeline independently of general chat and its guidance.
 
 In a local retrieval check with the built-in Maple sample, the outdoor battery claim question ranked
 page 3 first. The follow-up *What about indoor ones?* ranked page 2 first both with and without the
@@ -92,35 +92,7 @@ errors or rejected responses. Where the model cited a related passage, that cita
 context it saw and does not establish absence across a document. The result applies to this model,
 retrieval configuration, and 12-question cohort.
 
-## Reproduce
-
-Run from the SparkDocs repository root.
-
-```powershell
-uv run --locked python -m benchmarks.sparkdocs.run --report benchmark-results/bm25.json
-uv run --locked python -m benchmarks.sparkdocs.run --local-models --report benchmark-results/retrieval.json
-uv run --locked python -m benchmarks.sparkdocs.run --expanded --local-models --report benchmark-results/expanded-retrieval.json
-```
-
-For live GPT-6 Luna generation, supply `OPENAI_API_KEY` in the process environment or pass `--env-file` with a local dotenv path. These commands send only the bundled fictional test inputs. The invocation limit excludes SDK retries.
-
-```powershell
-uv run --locked python -m benchmarks.sparkdocs.run --live --split holdout --oracle --review-answers --max-calls 16 --report benchmark-results/luna-holdout.json
-uv run --locked python -m benchmarks.sparkdocs.run --local-models --live --split holdout --review-answers --max-calls 15 --report benchmark-results/luna-hybrid-holdout.json
-```
-
-The optional gold-evidence replay sends labeled passages directly for selected misses. The answer review file is replaced on each live run that enables it. Review each answer against the evidence for its question before treating citation or phrase matches as quality scores. Git ignores the answer review file and raw reports.
-
-To rerun the 12 new unanswerable cases, use the command below. This cohort saves accepted answers in
-`benchmark-results/expanded-abstention-review.json` when answer review is enabled.
-
-```powershell
-uv run --locked python -m benchmarks.sparkdocs.run --expanded --new-unanswerable --local-models --live --review-answers --max-calls 12 --report benchmark-results/expanded-abstention.json
-```
-
-The [sanitized evidence summary](retrieval-case-study-evidence.json) records the aggregate scores, the Maple trace, and hashes of the reviewed source files. The original runs did not record a Git commit. To pin a future run, supply the full commit with `--source-commit`.
-
-### Choosing the application retriever
+## Choosing the application retriever
 
 Streamlit and MCP now use dense retrieval. The decision benchmark reproduces the comparison
 against the previous hybrid retriever with reranking:
@@ -165,3 +137,59 @@ hedged on whether it applied to walkie-talkies, despite passing the automatic ch
 Conversely, the baseline correctly abstained on the missing processing fee and got
 flagged because its wording fell outside the scorer's expected phrases. These checks
 measure one synthetic corpus and a nine-question paired generation sample.
+
+## Choosing the embedding model and excerpt limit
+
+SparkDocs kept **BGE-small-en-v1.5 with six excerpts** after comparing it with BGE-base-en-v1.5 and Snowflake Arctic Embed S and M. The 30-paper QASPER validation screen measured complete annotated evidence in the first six excerpts across 86 aligned questions. The Arctic rerun applied the model's retrieval instruction once to each query and used the same document chunks.
+
+| Model | Complete evidence at six | Median indexing per paper |
+| --- | ---: | ---: |
+| BGE-small | 40/86 | 4.64 s |
+| BGE-base | 41/86 | 14.14 s |
+| Arctic S, prefixed | 41/86 | 4.99 s |
+| Arctic M, prefixed | 40/86 | 15.84 s |
+
+BGE-base initially led the challengers by one question. Its roughly threefold indexing cost made that gain hard to justify. Arctic M initially scored 16/86 without the query prefix. The corrected run recovered 24 cases in aggregate, tying BGE-small at a substantially higher indexing cost. BGE-small was the fastest to index, and prefixed Arctic S matched BGE-base's coverage at a similar indexing time to BGE-small. Those two advanced to the held-out comparison.
+
+| Evaluation | BGE-small | Arctic S, prefixed |
+| --- | ---: | ---: |
+| QASPER test split, complete evidence at six | 679/1,232 | **724/1,232** |
+| QASPER test split, complete evidence at ten | 828/1,232 | **854/1,232** |
+| SparkDocs synthetic suite, complete evidence at six | **66/66** | 63/66 |
+| Two real PDFs, labeled evidence at six | 5/6 | 5/6 |
+
+The original QASPER run covered 416 papers and scored 1,232 questions with alignable text evidence. Restoring section headings aligned 15 previously excluded questions, and the full chunk set covered all 15. A separate replay of those 15 found complete evidence for neither model at six. At ten, Arctic S recovered one and BGE-small recovered none. The table uses the original full-run denominator.
+
+On the SparkDocs suite, Arctic S missed two exact authorization IDs and a paraphrased digitizer deadline that BGE-small retrieved. In a targeted GPT-6 Luna check, BGE-small produced supported answers for three of four answerable cases, including both IDs. Arctic S answered one of four and abstained on both IDs after missing their passages. Both correctly abstained on the one unanswerable case. BGE-small retrieved the labeled 72-hour scanner passage for the digitizer question, but the model did not connect the terms and abstained. That case exposed a generation failure after successful retrieval.
+
+Ten excerpts improved evidence coverage on QASPER. In a separate nine-question validation pilot using BGE-small and GPT-6 Luna, ten increased average prompt length by 60% and showed limited answer gains. I kept six excerpts because the pilot showed limited answer gains for the extra prompt text. I kept BGE-small because it retrieved all the evidence required by the product suite, including both exact IDs Arctic S missed. Arctic S remains the stronger retriever on the measured QASPER split.
+
+The QASPER and paired embedder comparisons used local benchmark runners and reports.
+
+## Reproduce
+
+Run from the SparkDocs repository root.
+
+```powershell
+uv run --locked python -m benchmarks.sparkdocs.run --report benchmark-results/bm25.json
+uv run --locked python -m benchmarks.sparkdocs.run --local-models --report benchmark-results/retrieval.json
+uv run --locked python -m benchmarks.sparkdocs.run --expanded --local-models --report benchmark-results/expanded-retrieval.json
+```
+
+For live GPT-6 Luna generation, supply `OPENAI_API_KEY` in the process environment or pass `--env-file` with a local dotenv path. These commands send only the bundled fictional test inputs. The invocation limit excludes SDK retries.
+
+```powershell
+uv run --locked python -m benchmarks.sparkdocs.run --live --split holdout --oracle --review-answers --max-calls 16 --report benchmark-results/luna-holdout.json
+uv run --locked python -m benchmarks.sparkdocs.run --local-models --live --split holdout --review-answers --max-calls 15 --report benchmark-results/luna-hybrid-holdout.json
+```
+
+The optional gold-evidence replay sends labeled passages directly for selected misses. The answer review file is replaced on each live run that enables it. Review each answer against the evidence for its question before treating citation or phrase matches as quality scores. Git ignores the answer review file and raw reports.
+
+To rerun the 12 new unanswerable cases, use the command below. This cohort saves accepted answers in
+`benchmark-results/expanded-abstention-review.json` when answer review is enabled.
+
+```powershell
+uv run --locked python -m benchmarks.sparkdocs.run --expanded --new-unanswerable --local-models --live --review-answers --max-calls 12 --report benchmark-results/expanded-abstention.json
+```
+
+The [sanitized evidence summary](retrieval-case-study-evidence.json) records the aggregate scores, the Maple trace, and hashes of the reviewed source files. The original runs did not record a Git commit. To pin a future run, supply the full commit with `--source-commit`.
