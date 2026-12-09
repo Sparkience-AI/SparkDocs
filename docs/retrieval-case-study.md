@@ -160,11 +160,21 @@ BGE-base initially led the challengers by one question. Its roughly threefold in
 
 The original QASPER run covered 416 papers and scored 1,232 questions with alignable text evidence. Restoring section headings aligned 15 previously excluded questions, and the full chunk set covered all 15. A separate replay of those 15 found complete evidence for neither model at six. At ten, Arctic S recovered one and BGE-small recovered none. The table uses the original full-run denominator.
 
-On the SparkDocs suite, Arctic S missed two exact authorization IDs and a paraphrased digitizer deadline that BGE-small retrieved. In a targeted GPT-6 Luna check, BGE-small produced supported answers for three of four answerable cases, including both IDs. Arctic S answered one of four and abstained on both IDs after missing their passages. Both correctly abstained on the one unanswerable case. BGE-small retrieved the labeled 72-hour scanner passage for the digitizer question, but the model did not connect the terms and abstained. That case exposed a generation failure after successful retrieval.
+On the SparkDocs suite, Arctic S missed two exact authorization IDs and a paraphrased digitizer deadline that BGE-small retrieved. In a targeted GPT-6 Luna check, BGE-small produced supported answers for three of four answerable cases, including both IDs. Arctic S answered one of four and abstained on both IDs after missing their passages. Both correctly abstained on the one unanswerable case. BGE-small retrieved the labeled 72-hour scanner passage, but Luna still abstained on the digitizer question. The retrieval check passed; the answer check did not.
 
-Ten excerpts improved evidence coverage on QASPER. In a separate nine-question validation pilot using BGE-small and GPT-6 Luna, ten increased average prompt length by 60% and showed limited answer gains. I kept six excerpts because the pilot showed limited answer gains for the extra prompt text. I kept BGE-small because it retrieved all the evidence required by the product suite, including both exact IDs Arctic S missed. Arctic S remains the stronger retriever on the measured QASPER split.
+Ten excerpts improved evidence coverage on QASPER. In a separate nine-question validation pilot with BGE-small and GPT-6 Luna, going from six to ten excerpts made the average prompt 60% longer without a consistent answer-quality gain. I kept six. I kept BGE-small because it retrieved all the evidence required by the product suite, including both exact IDs Arctic S missed. Arctic S remains the stronger retriever on the measured QASPER split.
 
-The QASPER and paired embedder comparisons used local benchmark runners and reports.
+### Local run summary
+
+The QASPER and paired embedder comparisons were run locally. The commands under **Reproduce** cover the earlier experiments; the newer runners and raw reports are not included in this repository. Here are the aggregate checks behind the newer results:
+
+| Check | What the local reports recorded |
+| --- | --- |
+| QASPER test scope | 416 papers, 1,451 questions: 1,232 scored, 204 without usable text-evidence annotations, 15 whose reference text did not align in the original run |
+| Paired results at six | Arctic S alone found complete evidence on 130 questions; BGE-small alone found it on 85 |
+| Median indexing per paper / query time | BGE-small: 5.30 s / 10.3 ms; prefixed Arctic S: 4.34 s / 11.4 ms |
+| Shared retrieval misses at six | For all 423, at least one complete evidence set was present across the indexed chunks, but neither model surfaced it within six excerpts |
+| Live SparkDocs check | Same GPT-6 Luna answer model, up to six excerpts per question, and five selected questions per embedder; a targeted regression check, not a general accuracy estimate |
 
 ## Reproduce
 
